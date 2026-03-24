@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cleaning Calculator</title>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;background:#f4f6f8;padding:16px;color:#222}
+  .card{background:#fff;border-radius:12px;padding:16px;margin-bottom:12px;box-shadow:0 2px 8px rgba(0,0,0,.06)}
+  h1{margin:0 0 8px;font-size:24px}
+  h2{margin:0 0 10px;font-size:18px}
+  .small{font-size:14px;color:#666}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  @media(max-width:520px){.grid{grid-template-columns:1fr}}
+  button{padding:12px;border:none;border-radius:8px;background:#2c7be5;color:#fff;font-size:16px;cursor:pointer}
+  button.full{width:100%;margin:4px 0}
+  button.secondary{background:#eef2f5;color:#222}
+  button.toggle{background:#eef2f5;color:#222}
+  button.toggle.active{background:#2c7be5;color:#fff}
+  button.bed.active{outline:3px solid rgba(44,123,229,.25)}
+  select,input,textarea{width:100%;padding:10px;margin-top:6px;border:1px solid #d7dde5;border-radius:8px;box-sizing:border-box;font-size:16px}
+  .result{font-size:22px;font-weight:bold}
+  .summary{line-height:1.7}
+  .highlight{font-weight:bold}
+  .recommend{margin-top:8px;padding:10px;border-radius:8px;background:#eef7ff;color:#174a7e;font-weight:bold}
+  .warning{margin-top:10px;padding:12px;border-radius:8px;font-weight:bold}
+  .warning.good{background:#eaf7ee;color:#1f6b3a}
+  .warning.caution{background:#fff6e5;color:#8a5a00}
+  .warning.bad{background:#fdeaea;color:#9f1d1d}
+  .counter{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  .counter .count{font-size:20px;font-weight:bold;min-width:28px;text-align:center}
+  .counter button{width:44px;height:44px;padding:0}
+  .photo-box{background:#f8fafc;border:1px solid #dbe3ec;border-radius:10px;padding:12px;margin-top:10px}
+  .photo-list label{display:flex;align-items:center;gap:8px;margin:8px 0}
+  .photo-list input[type="checkbox"]{width:auto;margin:0}
+</style>
+</head>
+<body>
+
+<div class="card">
+  <h1>Cleaning Calculator</h1>
+  <div class="small">£23/hour • clean rebuild • calculated time + quoted time • first clean split • £5 off first clean • photo mode • profit warnings</div>
+</div>
+
+<div class="card">
+  <h2>Client details</h2>
+  <label>Frequency
+    <select id="frequency" onchange="updateAll()">
+      <option value="weekly">Weekly</option>
+      <option value="fortnightly">Fortnightly</option>
+      <option value="monthly">Monthly</option>
+    </select>
+  </label>
+
+  <label>Clean type
+    <select id="cleanType" onchange="updateAll()">
+      <option value="light">Light clean</option>
+      <option value="standard">Standard clean</option>
+      <option value="deep">Deep clean</option>
+    </select>
+  </label>
+
+  <label>Condition of home
+    <select id="homeCondition" onchange="applyConditionRecommendation(); updateAll()">
+      <option value="clean">Already clean / maintained</option>
+      <option value="average">Average / lived in</option>
+      <option value="build_up">Needs bringing up to standard</option>
+      <option value="heavy_build_up">Heavy build-up / neglected</option>
+    </select>
+  </label>
+
+  <div id="recommendBox" class="recommend">Recommended clean type: Light clean</div>
+
+  <label>Kitchen size
+    <select id="kitchenSize" onchange="updateAll()">
+      <option value="0">Standard kitchen (included)</option>
+      <option value="0.25">Large kitchen / island (+0.25h)</option>
+      <option value="0.5">Very large kitchen (+0.5h)</option>
+    </select>
+  </label>
+</div>
+
+<div class="card">
+  <h2>Photo mode</h2>
+  <button type="button" id="photoModeBtn" class="toggle full" onclick="togglePhotoMode()">Photo quoting mode</button>
+  <div class="small">Use this when pricing from photos or a video walkthrough.</div>
+  <div id="photoModePanel" class="photo-box" style="display:none;">
+    <div class="photo-list">
+      <label><input type="checkbox" id="photoClutter" onchange="autoSetConfidence(); updateAll()"> Visible clutter / lots on surfaces</label>
+      <label><input type="checkbox" id="photoBuildUp" onchange="autoSetConfidence(); updateAll()"> Visible build-up / obvious grime in photos</label>
+      <label><input type="checkbox" id="photoGlass" onchange="autoSetConfidence(); updateAll()"> Large glass / bi-folds visible</label>
+      <label><input type="checkbox" id="photoHeavyCarpet" onchange="autoSetConfidence(); updateAll()"> Heavy carpeting / lots of vacuuming</label>
+      <label><input type="checkbox" id="photoMissingAreas" onchange="autoSetConfidence(); updateAll()"> Missing areas / not all rooms shown</label>
+    </div>
+    <label>Photo quote confidence
+      <select id="photoConfidence" onchange="updateAll()">
+        <option value="0">High confidence (+0h)</option>
+        <option value="0.25">Medium confidence (+0.25h)</option>
+        <option value="0.5">Low confidence (+0.5h)</option>
+      </select>
+    </label>
+    <div id="autoConfidenceNote" class="small">Confidence can be auto-adjusted based on missing info and unclear photos.</div>
+    <div id="confidenceWarning" class="warning good">Photo mode is off.</div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Bedrooms</h2>
+  <div class="grid">
+    <button type="button" class="full bed" id="bed1" onclick="setBase(2,1)">1 Bed</button>
+    <button type="button" class="full bed" id="bed2" onclick="setBase(2.5,2)">2 Bed</button>
+    <button type="button" class="full bed" id="bed3" onclick="setBase(3,3)">3 Bed</button>
+    <button type="button" class="full bed" id="bed4" onclick="setBase(3.5,4)">4 Bed</button>
+    <button type="button" class="full bed" id="bed5" onclick="setBase(4,5)">5 Bed</button>
+  </div>
+  <div id="bedroomStatus" class="small">No bedroom count selected yet.</div>
+</div>
+
+<div class="card">
+  <h2>Bathrooms</h2>
+  <select id="bathrooms" onchange="updateAll()">
+    <option value="1">1 bathroom (included)</option>
+    <option value="2">2 bathrooms (+0.25h)</option>
+    <option value="3">3 bathrooms (+0.5h)</option>
+    <option value="4">4 bathrooms (+0.75h)</option>
+    <option value="5">5+ bathrooms (+1h)</option>
+  </select>
+</div>
+
+<div class="card">
+  <h2>Extra rooms</h2>
+  <div class="counter">
+    <button type="button" onclick="changeExtraRooms(-1)">−</button>
+    <div>
+      <div class="count" id="extraRoomCount">0</div>
+      <div class="small">office, playroom, conservatory, snug, gym, etc.</div>
+    </div>
+    <button type="button" onclick="changeExtraRooms(1)">+</button>
+  </div>
+  <div class="small" style="margin-top:8px;">Each extra room = +0.25h</div>
+</div>
+
+<div class="card">
+  <h2>Other extras</h2>
+  <div class="grid">
+    <button type="button" class="secondary full" id="extraUtility_room" onclick="toggleExtra('Utility room',0.25,'extraUtility_room')">Utility Room</button>
+    <button type="button" class="secondary full" id="extraPet" onclick="toggleExtra('Pet',0.25,'extraPet')">Pet</button>
+    <button type="button" class="secondary full" id="extraHard_floors" onclick="toggleExtra('Hard floors',0.25,'extraHard_floors')">Hard Floors</button>
+    <button type="button" class="secondary full" id="extraOpen_plan" onclick="toggleExtra('Open plan',0.25,'extraOpen_plan')">Open Plan</button>
+    <button type="button" class="secondary full" id="extraHeavy_shedding" onclick="toggleExtra('Heavy shedding',0.25,'extraHeavy_shedding')">Heavy Shedding</button>
+  </div>
+  <div id="extrasList" class="small">No extras added.</div>
+</div>
+
+<div class="card">
+  <h2>Detail extras</h2>
+
+  <label>Interior windows & frames
+    <select id="windowsLevel" onchange="updateAll()">
+      <option value="0">None</option>
+      <option value="0.25">Some (+0.25h)</option>
+      <option value="0.5">Most (+0.5h)</option>
+      <option value="0.75">Full house (+0.75h)</option>
+      <option value="1">Very large / lots of glazing (+1h)</option>
+    </select>
+  </label>
+  <button type="button" id="glazingBtn" class="toggle full" onclick="toggleGlazing()">Bi-fold / large glass</button>
+  <div class="small">Forces windows to at least very large / lots of glazing.</div>
+
+  <label style="margin-top:12px;">Woodwork wiping
+    <select id="woodworkLevel" onchange="updateAll()">
+      <option value="0">None</option>
+      <option value="0.25">Some (+0.25h)</option>
+      <option value="0.5">Most (+0.5h)</option>
+      <option value="0.75">Full house (+0.75h)</option>
+      <option value="1">Very large / heavy detail (+1h)</option>
+    </select>
+  </label>
+  <button type="button" id="woodworkHeavyBtn" class="toggle full" onclick="toggleWoodworkHeavy()">Lots of woodwork / heavy detail</button>
+  <div class="small">Forces woodwork to at least very large / heavy detail.</div>
+</div>
+
+<div class="card">
+  <h2>Cleaner pay (£/h)</h2>
+  <input id="pay" type="number" placeholder="e.g. 16" oninput="updateAll()">
+</div>
+
+<div class="card">
+  <h2>Results</h2>
+  <div class="summary">
+    <div>Calculated ongoing time: <span id="calculatedRegularHours" class="result">0.0h</span></div>
+    <div>Quoted ongoing time: <span id="quotedRegularHours" class="result">0.0h</span></div>
+    <div>Ongoing clean price: £<span id="regularPrice" class="result">0</span></div>
+    <div>Ongoing clean profit: £<span id="regularProfit" class="result">0</span></div>
+    <div>Ongoing margin: <span id="regularMargin" class="result">0%</span></div>
+    <br>
+    <div>Calculated first clean time: <span id="calculatedFirstHours" class="result">0.0h</span></div>
+    <div>Quoted first clean time: <span id="quotedFirstHours" class="result">0.0h</span></div>
+    <div>First clean price: £<span id="firstPrice" class="result">0</span></div>
+    <div>First clean profit: £<span id="firstProfit" class="result">0</span></div>
+    <div>First clean discount: <span class="result">-£5</span></div>
+    <div class="highlight">First clean after discount: £<span id="firstDiscounted" class="result">0</span></div>
+    <div class="highlight">First clean profit after discount: £<span id="firstDiscountedProfit" class="result">0</span></div>
+    <div class="highlight">First clean margin after discount: <span id="firstDiscountedMargin" class="result">0%</span></div>
+  </div>
+  <div id="note" class="small" style="margin-top:8px;"></div>
+  <div id="profitWarning" class="warning good">Set the bedrooms first.</div>
+</div>
+
+<div class="card">
+  <h2>Client message</h2>
+  <textarea id="msg" rows="18" readonly></textarea>
+  <div class="grid">
+    <button type="button" class="full" onclick="copyMsg()">Copy Message</button>
+    <button type="button" class="secondary full" onclick="resetCalc()">Reset</button>
+  </div>
+</div>
+
+<script>
+const HOURLY_RATE = 23;
+const FIRST_CLEAN_DISCOUNT = 5;
+const MIN_PROFIT = 25;
+const MIN_MARGIN = 25;
+
+let base = 0, bed = 0, extraRooms = 0;
+let activeExtras = {};
+let glazing = false, woodworkHeavy = false, photoMode = false;
+
+function roundPrice(v){ return Math.round(v/5)*5; }
+function formatHours(v){ return v.toFixed(1) + 'h'; }
+function roundUpHalfHour(v){ return Math.ceil(v * 2) / 2; }
+
+function getTargetProfit(hours){
+  if(hours <= 3) return 25;
+  if(hours <= 4) return 30;
+  return 40;
+}
+
+function recommendedCleanType(condition){
+  if(condition === 'clean') return 'light';
+  if(condition === 'average') return 'standard';
+  if(condition === 'build_up') return 'standard';
+  return 'deep';
+}
+
+function updateRecommendationBox(){
+  const rec = recommendedCleanType(document.getElementById('homeCondition').value);
+  const label = rec === 'light' ? 'Light clean' : rec === 'standard' ? 'Standard clean' : 'Deep clean';
+  document.getElementById('recommendBox').textContent = 'Recommended clean type: ' + label;
+}
+
+function applyConditionRecommendation(){
+  const condition = document.getElementById('homeCondition').value;
+  const cleanTypeEl = document.getElementById('cleanType');
+  if(condition === 'build_up' && cleanTypeEl.value === 'light') cleanTypeEl.value = 'standard';
+  if(condition === 'heavy_build_up') cleanTypeEl.value = 'deep';
+  updateRecommendationBox();
+}
+
+function setBase(h,b){
+  base = h;
+  bed = b;
+  for(let i=1;i<=5;i++){
+    const btn = document.getElementById('bed'+i);
+    if(btn) btn.classList.remove('active');
+  }
+  const active = document.getElementById('bed'+b);
+  if(active) active.classList.add('active');
+  document.getElementById('bedroomStatus').textContent = b + ' bedroom' + (b === 1 ? '' : 's') + ' selected';
+  updateAll();
+}
+
+function changeExtraRooms(delta){
+  extraRooms = Math.max(0, extraRooms + delta);
+  document.getElementById('extraRoomCount').textContent = extraRooms;
+  updateAll();
+}
+
+function toggleExtra(label,h,id){
+  if(!bed){ alert('Set bedrooms first'); return; }
+  const btn = document.getElementById(id);
+  if(activeExtras[label]){
+    delete activeExtras[label];
+    if(btn){
+      btn.classList.remove('active');
+      btn.classList.add('secondary');
+    }
+  } else {
+    activeExtras[label] = h;
+    if(btn){
+      btn.classList.add('active');
+      btn.classList.remove('secondary');
+    }
+  }
+  renderExtras();
+  updateAll();
+}
+
+function renderExtras(){
+  const labels = Object.keys(activeExtras);
+  document.getElementById('extrasList').textContent = labels.length ? labels.join(', ') : 'No extras added.';
+}
+
+function toggleGlazing(){
+  glazing = !glazing;
+  document.getElementById('glazingBtn').classList.toggle('active', glazing);
+  updateAll();
+}
+
+function toggleWoodworkHeavy(){
+  woodworkHeavy = !woodworkHeavy;
+  document.getElementById('woodworkHeavyBtn').classList.toggle('active', woodworkHeavy);
+  updateAll();
+}
+
+function togglePhotoMode(){
+  photoMode = !photoMode;
+  document.getElementById('photoModeBtn').classList.toggle('active', photoMode);
+  document.getElementById('photoModePanel').style.display = photoMode ? 'block' : 'none';
+  autoSetConfidence();
+  updateAll();
+}
+
+function setConfidenceWarning(message, level){
+  const box = document.getElementById('confidenceWarning');
+  box.className = 'warning ' + level;
+  box.textContent = message;
+}
+
+function autoSetConfidence(){
+  if(!photoMode){
+    setConfidenceWarning('Photo mode is off.', 'good');
+    return;
+  }
+  let score = 0;
+  if(document.getElementById('photoClutter').checked) score += 1;
+  if(document.getElementById('photoBuildUp').checked) score += 1;
+  if(document.getElementById('photoGlass').checked) score += 1;
+  if(document.getElementById('photoHeavyCarpet').checked) score += 1;
+  if(document.getElementById('photoMissingAreas').checked) score += 2;
+
+  let conf = '0';
+  let note = 'High confidence auto-selected: photos appear clear enough to quote normally.';
+  if(score >= 4){
+    conf = '0.5';
+    note = 'Low confidence auto-selected: important areas are missing or the photos suggest hidden extra time.';
+    setConfidenceWarning('Low confidence: add buffer and confirm timing on first visit.', 'bad');
+  } else if(score >= 2){
+    conf = '0.25';
+    note = 'Medium confidence auto-selected: some uncertainty from the photos.';
+    setConfidenceWarning('Medium confidence: small safety buffer added.', 'caution');
+  } else {
+    setConfidenceWarning('High confidence: photo quote looks reasonably safe.', 'good');
+  }
+  document.getElementById('photoConfidence').value = conf;
+  document.getElementById('autoConfidenceNote').textContent = note;
+}
+
+function photoBuffer(){
+  if(!photoMode) return 0;
+  let b = 0;
+  if(document.getElementById('photoClutter').checked) b += 0.25;
+  if(document.getElementById('photoBuildUp').checked) b += 0.25;
+  if(document.getElementById('photoGlass').checked) b += 0.25;
+  if(document.getElementById('photoHeavyCarpet').checked) b += 0.25;
+  if(document.getElementById('photoMissingAreas').checked) b += 0.25;
+  b += parseFloat(document.getElementById('photoConfidence').value || '0');
+  return b;
+}
+
+function bathTime(){
+  const b = document.getElementById('bathrooms').value;
+  if(b === '2') return 0.25;
+  if(b === '3') return 0.5;
+  if(b === '4') return 0.75;
+  if(b === '5') return 1;
+  return 0;
+}
+function kitchenTime(){ return parseFloat(document.getElementById('kitchenSize').value || '0'); }
+function extraRoomsTime(){ return extraRooms * 0.25; }
+function otherExtrasTime(){ return Object.values(activeExtras).reduce((a,b)=>a+b,0); }
+
+function windowsTime(){
+  let v = parseFloat(document.getElementById('windowsLevel').value || '0');
+  if(glazing && v < 1) v = 1;
+  return v;
+}
+function woodworkTime(){
+  let v = parseFloat(document.getElementById('woodworkLevel').value || '0');
+  if(woodworkHeavy && v < 1) v = 1;
+  return v;
+}
+
+function getCompression(freq, cleanType){
+  if(cleanType === 'deep') return 1.0;
+  if(freq === 'weekly') return 0.75;
+  if(freq === 'fortnightly') return 0.85;
+  return 0.95;
+}
+
+function applyMinimums(hours, price, notes){
+  if(bed === 4 && price < 95){ price = 95; notes.push('4 bed minimum applied'); }
+  if(bed === 4 && hours > 4 && price < 100){ price = 100; notes.push('Large 4 bed minimum applied'); }
+  if(bed >= 5 && price < 115){ price = 115; notes.push('5 bed minimum applied'); }
+  return price;
+}
+
+function marginPercent(price, profit){
+  if(price <= 0) return 0;
+  return (profit / price) * 100;
+}
+
+function calculate(){
+  const notes = [];
+  const freq = document.getElementById('frequency').value;
+  const cleanType = document.getElementById('cleanType').value;
+  const condition = document.getElementById('homeCondition').value;
+  const pay = parseFloat(document.getElementById('pay').value || '0');
+  const recommended = recommendedCleanType(condition);
+
+  let raw = base + bathTime() + kitchenTime() + extraRoomsTime() + otherExtrasTime() + windowsTime() + woodworkTime();
+
+  if(cleanType === 'standard'){ raw += 0.25; notes.push('Standard clean uplift applied'); }
+  if(cleanType === 'deep'){ raw += 1; notes.push('Deep clean uplift applied'); }
+
+  if(condition === 'average'){ raw += 0.1; notes.push('Average-condition buffer applied'); }
+  if(condition === 'build_up' && cleanType !== 'deep'){ raw += 0.15; notes.push('Condition buffer applied'); }
+  if(condition === 'heavy_build_up'){ raw += 0.25; notes.push('Heavy condition buffer applied'); }
+
+  if(glazing) notes.push('Large glazing toggle applied');
+  if(woodworkHeavy) notes.push('Heavy woodwork toggle applied');
+
+  const pBuffer = photoBuffer();
+  if(photoMode && pBuffer > 0){
+    raw += pBuffer;
+    notes.push('Photo-mode buffer applied: +' + pBuffer.toFixed(2) + 'h');
+  }
+
+  const compression = getCompression(freq, cleanType);
+  let calculatedRegularHours = raw * compression;
+  if(bed >= 4 && calculatedRegularHours < 3.5) calculatedRegularHours = 3.5;
+  const quotedRegularHours = roundUpHalfHour(calculatedRegularHours);
+
+  let basePrice = roundPrice(quotedRegularHours * HOURLY_RATE);
+  let payAware = pay ? roundPrice((quotedRegularHours * pay) + getTargetProfit(quotedRegularHours)) : 0;
+  let regularPrice = Math.max(basePrice, payAware);
+  regularPrice = applyMinimums(quotedRegularHours, regularPrice, notes);
+
+  let calculatedFirstHours = cleanType === 'deep' ? raw : Math.min(raw, calculatedRegularHours + 0.5);
+  if(photoMode && calculatedFirstHours < raw) calculatedFirstHours = raw;
+  const quotedFirstHours = roundUpHalfHour(calculatedFirstHours);
+
+  let firstBase = roundPrice(quotedFirstHours * HOURLY_RATE);
+  let firstPayAware = pay ? roundPrice((quotedFirstHours * pay) + getTargetProfit(quotedFirstHours)) : 0;
+  let firstPrice = Math.max(firstBase, firstPayAware);
+  firstPrice = applyMinimums(quotedFirstHours, firstPrice, notes);
+
+  const firstDiscounted = Math.max(0, firstPrice - FIRST_CLEAN_DISCOUNT);
+
+  const regularProfit = pay ? regularPrice - (quotedRegularHours * pay) : 0;
+  const firstProfit = pay ? firstPrice - (quotedFirstHours * pay) : 0;
+  const firstDiscountedProfit = pay ? firstDiscounted - (quotedFirstHours * pay) : 0;
+
+  const regularMargin = marginPercent(regularPrice, regularProfit);
+  const firstDiscountedMargin = marginPercent(firstDiscounted, firstDiscountedProfit);
+
+  if(cleanType !== recommended && !(condition === 'build_up' && cleanType === 'deep')){
+    notes.push('Current clean type differs from recommendation');
+  }
+  notes.push('Maintenance compression applied: ' + Math.round(compression * 100) + '%');
+
+  return {
+    calculatedRegularHours, quotedRegularHours,
+    regularPrice, regularProfit, regularMargin,
+    calculatedFirstHours, quotedFirstHours,
+    firstPrice, firstProfit, firstDiscounted, firstDiscountedProfit, firstDiscountedMargin,
+    cleanType, recommended, notes
+  };
+}
+
+function setProfitWarning(r){
+  const box = document.getElementById('profitWarning');
+  const pay = parseFloat(document.getElementById('pay').value || '0');
+  let msg = 'Profit looks healthy.';
+  let cls = 'warning good';
+
+  if(pay > 0 && (r.regularProfit < MIN_PROFIT || r.regularMargin < MIN_MARGIN)){
+    msg = 'Warning: ongoing clean profit is low. Consider increasing the quote.';
+    cls = 'warning bad';
+  } else if(pay > 0 && (r.firstDiscountedProfit < MIN_PROFIT || r.firstDiscountedMargin < MIN_MARGIN)){
+    msg = 'Caution: first clean profit after discount is tight.';
+    cls = 'warning caution';
+  }
+
+  if(r.cleanType !== r.recommended && cls === 'warning good'){
+    msg = 'Clean type differs from recommendation. Double-check before quoting.';
+    cls = 'warning caution';
+  }
+
+  if(photoMode && cls !== 'warning bad'){
+    msg = 'Photo-mode quote: keep a buffer and confirm exact timing on first visit.';
+    cls = 'warning caution';
+  }
+
+  box.className = cls;
+  box.textContent = msg;
+}
+
+function genMsg(r){
+  const freq = document.getElementById('frequency').value;
+  const regularHours = r.quotedRegularHours.toFixed(1);
+  const firstHours = r.quotedFirstHours.toFixed(1);
+  const confirmLine = photoMode ? "As this quote is based on photos/video, the final time will be confirmed on the first visit once everything has been seen in person.\n\n" : "";
+
+  const text = `Hi there! 😊
+
+Thanks for your enquiry. Based on your home, a ${freq} ${r.cleanType} clean would take around ${regularHours} hours on an ongoing basis.
+
+The regular clean price would be £${r.regularPrice} per clean.
+
+For the first clean, we would allow around ${firstHours} hours. The first clean price would be £${r.firstPrice}, with £5 off your first clean, bringing it to £${r.firstDiscounted}.
+
+${confirmLine}This includes bathrooms, kitchen, dusting, floors, and general tidy.
+
+We work within the allocated time, prioritising the main areas and rotating anything additional where needed.
+
+If there are any rooms you’d prefer not to have cleaned, you can let us know or keep them closed and the cleaner can focus more time on the main areas.
+
+Please let me know if you’d like to go ahead 😊`;
+
+  document.getElementById('msg').value = text;
+}
+
+function updateAll(){
+  updateRecommendationBox();
+  const r = calculate();
+
+  document.getElementById('calculatedRegularHours').textContent = formatHours(r.calculatedRegularHours);
+  document.getElementById('quotedRegularHours').textContent = formatHours(r.quotedRegularHours);
+  document.getElementById('regularPrice').textContent = r.regularPrice;
+  document.getElementById('regularProfit').textContent = r.regularProfit.toFixed(0);
+  document.getElementById('regularMargin').textContent = Math.round(r.regularMargin) + '%';
+
+  document.getElementById('calculatedFirstHours').textContent = formatHours(r.calculatedFirstHours);
+  document.getElementById('quotedFirstHours').textContent = formatHours(r.quotedFirstHours);
+  document.getElementById('firstPrice').textContent = r.firstPrice;
+  document.getElementById('firstProfit').textContent = r.firstProfit.toFixed(0);
+  document.getElementById('firstDiscounted').textContent = r.firstDiscounted;
+  document.getElementById('firstDiscountedProfit').textContent = r.firstDiscountedProfit.toFixed(0);
+  document.getElementById('firstDiscountedMargin').textContent = Math.round(r.firstDiscountedMargin) + '%';
+
+  document.getElementById('note').textContent = r.notes.join(' • ');
+  setProfitWarning(r);
+
+  if(photoMode){
+    const pb = photoBuffer();
+    const conf = document.getElementById('photoConfidence').value;
+    if(conf === '0.5') setConfidenceWarning('Low confidence: +' + pb.toFixed(2) + 'h total photo buffer applied.', 'bad');
+    else if(conf === '0.25') setConfidenceWarning('Medium confidence: +' + pb.toFixed(2) + 'h total photo buffer applied.', 'caution');
+    else setConfidenceWarning('High confidence: +' + pb.toFixed(2) + 'h total photo buffer applied.', 'good');
+  } else {
+    setConfidenceWarning('Photo mode is off.', 'good');
+  }
+
+  genMsg(r);
+}
+
+function copyMsg(){
+  navigator.clipboard.writeText(document.getElementById('msg').value);
+  alert('Message copied');
+}
+
+function resetCalc(){
+  base = 0; bed = 0; extraRooms = 0;
+  activeExtras = {};
+  glazing = false; woodworkHeavy = false; photoMode = false;
+
+  document.getElementById('frequency').value = 'weekly';
+  document.getElementById('cleanType').value = 'light';
+  document.getElementById('homeCondition').value = 'clean';
+  document.getElementById('kitchenSize').value = '0';
+  document.getElementById('bathrooms').value = '1';
+  document.getElementById('windowsLevel').value = '0';
+  document.getElementById('woodworkLevel').value = '0';
+  document.getElementById('pay').value = '';
+
+  document.getElementById('extraRoomCount').textContent = '0';
+  document.getElementById('bedroomStatus').textContent = 'No bedroom count selected yet.';
+  for(let i=1;i<=5;i++){
+    const btn = document.getElementById('bed'+i);
+    if(btn) btn.classList.remove('active');
+  }
+
+  ['extraUtility_room','extraPet','extraHard_floors','extraOpen_plan','extraHeavy_shedding'].forEach(id => {
+    const btn = document.getElementById(id);
+    if(btn){
+      btn.classList.remove('active');
+      btn.classList.add('secondary');
+    }
+  });
+
+  document.getElementById('glazingBtn').classList.remove('active');
+  document.getElementById('woodworkHeavyBtn').classList.remove('active');
+  document.getElementById('photoModeBtn').classList.remove('active');
+  document.getElementById('photoModePanel').style.display = 'none';
+
+  document.getElementById('photoClutter').checked = false;
+  document.getElementById('photoBuildUp').checked = false;
+  document.getElementById('photoGlass').checked = false;
+  document.getElementById('photoHeavyCarpet').checked = false;
+  document.getElementById('photoMissingAreas').checked = false;
+  document.getElementById('photoConfidence').value = '0';
+
+  renderExtras();
+  updateAll();
+}
+
+renderExtras();
+updateAll();
+</script>
+</body>
+</html>
